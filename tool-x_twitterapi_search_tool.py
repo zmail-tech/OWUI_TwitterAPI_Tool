@@ -2,6 +2,7 @@ import os
 import json
 import time
 from datetime import datetime
+from typing import Literal
 
 import requests
 from pydantic import BaseModel, Field
@@ -12,16 +13,14 @@ class Tools:
         self.valves = self.Valves()
 
     # Tool configuration, editable in the Open WebUI "Valves" panel.
-    # The API key is entered here (or via TWITTERAPI_API_KEY); the rest act as
-    # defaults/overrides for the results the tools return.
     class Valves(BaseModel):
-        twitterapi_api_key: str = Field(
-            default="",
-            description=(
-                "twitterapi.io API key (get one at https://twitterapi.io/dashboard). "
-                "Sent as the X-API-Key header on every request."
-            ),
+        provider: Literal["twitterapi", "blipbird"] = Field(
+            default="twitterapi", description="X API provider. Select blipbird to opt in."
         )
+        blipbird_api_key: str = Field(
+            default="", description="Blipbird key, only used when provider is blipbird."
+        )
+        twitterapi_api_key: str = Field(default="", description="Legacy TwitterAPI.io key.")
         # ---- defaults (used when the model does not specify the parameter) ----
         default_max_results: int = Field(
             default=15,
@@ -56,6 +55,7 @@ class Tools:
         )
 
     BASE_URL = "https://api.twitterapi.io"
+    BLIPBIRD_URL = "https://api.blipbird.com"
     # Fallback values used when the corresponding Valve is empty/invalid.
     DEFAULT_NEWS_FRESHNESS_HOURS = 24
     DEFAULT_NEWS_ACCOUNTS = [
@@ -77,24 +77,21 @@ class Tools:
 
     # ------------------------------------------------------------- internals
 
-    def _get_api_key(self) -> str:
-        key = (self.valves.twitterapi_api_key or "").strip()
-        if not key:
-            key = (os.getenv("TWITTERAPI_API_KEY") or "").strip()
-        if not key:
-            raise ValueError(
-                "No API key configured. Set 'twitterapi_api_key' in the tool Valves "
-                "(get a key at https://twitterapi.io/dashboard) or the TWITTERAPI_API_KEY "
-                "environment variable."
-            )
-        return key
-
     def _request(self, path: str, params: dict) -> dict:
-        key = self._get_api_key()
+        if self.valves.provider == "blipbird":
+            base = self.BLIPBIRD_URL
+            key = self.valves.blipbird_api_key.strip() or os.getenv("BLIPBIRD_API_KEY", "").strip()
+            if not key:
+                raise ValueError("Set blipbird_api_key in Valves or BLIPBIRD_API_KEY.")
+        else:
+            base = self.BASE_URL
+            key = self.valves.twitterapi_api_key.strip() or os.getenv("TWITTERAPI_API_KEY", "").strip()
+            if not key:
+                raise ValueError("Set twitterapi_api_key in Valves or TWITTERAPI_API_KEY.")
         headers = {"X-API-Key": key}
         clean = {k: v for k, v in params.items() if v not in (None, "")}
         resp = requests.get(
-            self.BASE_URL + path, params=clean, headers=headers, timeout=30
+            base + path, params=clean, headers=headers, timeout=30, allow_redirects=False
         )
         try:
             data = resp.json()
@@ -337,7 +334,7 @@ class Tools:
         ),
     ) -> str:
         """
-        Search recent posts on X (Twitter) using the twitterapi.io advanced search endpoint.
+        Search recent posts on X (Twitter) using the configured advanced search endpoint.
         Supports advanced operators, an optional language filter, and an optional date range.
         max_results is clamped to 1-100; a "note" is added whenever clamping occurs.
         """

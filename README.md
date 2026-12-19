@@ -1,7 +1,6 @@
 # OWUI_TwitterAPI_Tool
 
-> Search X (Twitter) from inside [Open WebUI](https://openwebui.com), backed by the
-> [twitterapi.io](https://twitterapi.io) REST API.
+> Search X (Twitter) from inside [Open WebUI](https://openwebui.com), using a configured X data provider.
 
 [![Version](https://img.shields.io/badge/version-v1.0.0-blue)](https://github.com/zmail-tech/OWUI_TwitterAPI_Tool/releases/tag/v1.0.0)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
@@ -9,8 +8,7 @@
 [![Platform](https://img.shields.io/badge/platform-Open%20WebUI-purple)](https://github.com/open-webui/open-webui)
 
 An Open WebUI in-app tool that lets a chat model search X (Twitter) for tweets, user
-timelines, profiles, and fresh news — **without any OAuth setup**. It is built on the
-single-key **twitterapi.io** API, so the only thing it needs is one API key.
+timelines, profiles, and fresh news — **without any OAuth setup**. All four tools share the provider selected in Valves.
 
 Everything ships as a single self-contained file: `tool-x_twitterapi_search_tool.py`.
 Paste it into the Open WebUI tool editor and go.
@@ -31,7 +29,11 @@ Paste it into the Open WebUI tool editor and go.
 ## 🔑 Requirements
 
 - [Open WebUI](https://github.com/open-webui/open-webui)
-- A **twitterapi.io** API key → create one at <https://twitterapi.io/dashboard>
+- [TwitterAPI.io has shut down](https://twitterapi.io/). Existing settings stay on
+  the legacy host. To resume reads, set `provider` to `blipbird` and supply a
+  separate `blipbird_api_key` or export `BLIPBIRD_API_KEY` on the WebUI host.
+  This is a paid option. Full pages count before trimming to `max_results`.
+  Empty timelines may trigger one extra profile lookup.
 - Python `requests` (declared in the tool's *Requirements* field; Open WebUI installs it)
 
 ## 📦 Installation
@@ -49,14 +51,14 @@ Do this once in Open WebUI. Either method works.
    requests
    ```
 5. Click **Create**.
-6. Open the tool, expand **Valves**, and enter your `twitterapi_api_key`.
+6. Open the tool, expand **Valves**, select your provider and enter its key.
 
 ### Option B — Upload the file
 
 On the same **Create Tool** screen, upload `tool-x_twitterapi_search_tool.py`, set the
 **Requirements** to `requests`, then add your key under **Valves**.
 
-> **Tip:** Instead of the Valves panel you can export `TWITTERAPI_API_KEY` on the Open
+> **Tip:** Instead of the Valves panel you can export the selected provider’s key on the Open
 > WebUI host — the tool falls back to that environment variable automatically.
 
 ## ⚙️ Configuration (Valves)
@@ -66,7 +68,9 @@ nothing changes until you tweak something.
 
 | Valve | Type | Default | Description |
 |---|---|---|---|
-| `twitterapi_api_key` | `str` | *(empty)* | Your twitterapi.io key. Sent as the `X-API-Key` header on every request. |
+| `provider` | `str` | `twitterapi` | `twitterapi` (legacy) or `blipbird` |
+| `blipbird_api_key` | `str` | *(empty)* | Blipbird only. Falls back to `BLIPBIRD_API_KEY`. |
+| `twitterapi_api_key` | `str` | *(empty)* | Legacy only. Falls back to `TWITTERAPI_API_KEY`. |
 | `default_max_results` | `int` | `15` | Results per call when the model omits `max_results` (clamped 1–100). |
 | `default_query_type` | `str` | `Latest` | Default sort for search & news: `Latest` (newest) or `Top` (most engaging). |
 | `default_include_media` | `bool` | `False` | Include media image URLs by default. |
@@ -190,8 +194,7 @@ Failures are machine-readable so you can branch on them:
 └── .gitignore                         # ignores .env
 ```
 
-`.env` is git-ignored; put `TWITTERAPI_API_KEY=*** there if you prefer the
-environment variable over the Valves panel.
+Run the offline tests with `python -m unittest test_tool` (requires `requests` and `pydantic`).
 
 ## 🚀 Release
 
